@@ -33,9 +33,10 @@ git clone https://github.com/alefranzoni/instpector.git
 Then install the required dependencies
 
 ```bash
-pip install cryptography
-pip install requests
+pip install cryptography curl_cffi requests
 ```
+
+`curl_cffi` is used for Instagram requests, while `requests` is used to check for new versions.
 
 ## First time: What do I need to know?
 As the tool stores cookies locally to save session data, thus avoiding having to log in to your account at each run, it is imperative that this data is protected from prying eyes. To achieve this, the data is encrypted with a unique, personal key. We only need to generate it for the **first and only time** and then save it, either in the default directory or in a secure location.
@@ -64,9 +65,9 @@ You also are able to execute the script with some of the following options.
 
 | Command     | Type  | Mandatory | Description                                                                 |
 |-------------|-------|-----------|-----------------------------------------------------------------------------|
-|`-gk`        |Boolean| -         |Generate a new passkey to protect PII data                                   |
-|`-sr`        |String | -         |Show the last report generated for a given user                              |
-|`-h`         | -     | -         |Show the help message                                                        |
+|`-gk`        |Boolean| `False`   |Generate a new passkey to protect PII data                                   |
+|`-show_report`|Boolean| `False`  |Show the last report generated                                               |
+|`-h`         | -     | `False`   |Show the help message                                                        |
 
 ### Running considerations
 - If your account has two-factor auth protection enabled, you'll be asked to input the code.
@@ -79,8 +80,8 @@ python3 instpector.py
 # Run the script, generating a new password key beforehand (only needed once)
 python3 instpector.py -gk
 
-# Show the last report for 'your_username'
-python3 instpector.py -sr "your_username"
+# Show the last report
+python3 instpector.py -show_report
 
 ```
 
