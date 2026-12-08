@@ -1,11 +1,12 @@
 from modules.argument_manager import ArgumentManager, ArgumentOptions
 from modules.file_utils import handle_show_report
-from modules.core import Instpector
+from modules.core import Instpector, configure_logger
 from modules.session_utils import handle_security_key
 from modules.version_manager import check_updates
 
 def main():
     args = ArgumentManager()
+    configure_logger(args.get(ArgumentOptions.LOG_LEVEL))
 
     check_updates()
     handle_show_report(show_report=args.get(ArgumentOptions.SHOW_REPORT))
