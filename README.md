@@ -33,9 +33,10 @@ git clone https://github.com/alefranzoni/instpector.git
 Then install the required dependencies
 
 ```bash
-pip install cryptography
-pip install requests
+pip install cryptography curl_cffi requests
 ```
+
+`curl_cffi` is used for Instagram requests, while `requests` is used to check for new versions.
 
 ## First time: What do I need to know?
 As the tool stores cookies locally to save session data, thus avoiding having to log in to your account at each run, it is imperative that this data is protected from prying eyes. To achieve this, the data is encrypted with a unique, personal key. We only need to generate it for the **first and only time** and then save it, either in the default directory or in a secure location.

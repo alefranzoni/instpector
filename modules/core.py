@@ -4,6 +4,7 @@ import random
 import re
 import sys
 import time
+import uuid
 from datetime import datetime, timedelta
 from getpass import getpass
 from typing import Optional
@@ -14,8 +15,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-import requests
-from requests.exceptions import RequestException
+from curl_cffi import requests
+from curl_cffi.requests.exceptions import RequestException
 from modules.argument_manager import ArgumentManager
 from modules.errors import AuthenticationFailException
 from modules.file_utils import (
@@ -34,7 +35,6 @@ FRIENDSHIPS_API_URL = BASE_URL + "/api/v1/friendships/{}/{}/"
 TIME_LIMIT_MESSAGE = "🚫 Execution interrupted. For safety reasons, you must wait 120 minutes before retrieving the data again"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 DEFAULT_HEADERS = {
-    "User-Agent": UA,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
     "Referer": BASE_URL + "/",
@@ -45,7 +45,7 @@ class Instpector():
     def __init__(self, arguments: Optional[ArgumentManager] = None):
         print("🚀 The environment is getting ready...")
 
-        self.session = requests.session()
+        self.session = requests.Session(impersonate="chrome")
         self.session.headers.update(DEFAULT_HEADERS)
         self.args = arguments
         self._user = None
@@ -368,9 +368,14 @@ class Instpector():
         requests_since_long_sleep = 0
         checks_before_long_sleep = 10
         rate_limit_cooldown_seconds = 30
+        rank_token = str(uuid.uuid4())
 
         while True:
-            params = {"count": "50"}
+            params = {
+                "count": "50",
+                "rank_token": rank_token,
+                "search_surface": "follow_list_page",
+            }
             if max_id:
                 params["max_id"] = max_id
 
