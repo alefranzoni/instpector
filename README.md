@@ -33,7 +33,7 @@ git clone https://github.com/alefranzoni/instpector.git
 Then install the required dependencies
 
 ```bash
-pip install cryptography curl_cffi requests
+pip install -r requirements.txt
 ```
 
 `curl_cffi` is used for Instagram requests, while `requests` is used to check for new versions.
@@ -67,6 +67,7 @@ You also are able to execute the script with some of the following options.
 |-------------|-------|-----------|-----------------------------------------------------------------------------|
 |`-gk`        |Boolean| `False`   |Generate a new passkey to protect PII data                                   |
 |`-show_report`|Boolean| `False`  |Show the last report generated                                               |
+|`-log_level` |String | `False`   |Set the logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). Case-insensitive; defaults to `INFO` if omitted or invalid |
 |`-h`         | -     | `False`   |Show the help message                                                        |
 
 ### Running considerations
@@ -83,10 +84,13 @@ python3 instpector.py -gk
 # Show the last report
 python3 instpector.py -show_report
 
+# Run with debug logging
+python3 instpector.py -log_level debug
+
 ```
 
 ## Disclaimer
-It is important to note that this type of usage carries a risk of your IP or account being blocked for making too many requests in a short period of time. To avoid this type of inconvenience and to protect your account, a limit of **one query per hour** has been set. Therefore, if you use the tool correctly, the probability is very low (if not zero) and you will not have any problems.
+It is important to note that this type of usage carries a risk of your IP or account being blocked for making too many requests in a short period of time. To avoid this type of inconvenience and to protect your account, a limit of **one query per 2 hours** has been set. Therefore, if you use the tool correctly, the probability is very low (if not zero) and you will not have any problems.
 
 Anyway, always remember to use it at **your own risk**. The creator of this script is not responsible for any losses or problems resulting from its use.
 
