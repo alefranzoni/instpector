@@ -7,6 +7,7 @@ class ArgumentOptions(Enum):
     SHOW_REPORT = "show_report"
     GENERATE_KEY = "gk"
     LOG_LEVEL = "log_level"
+    WAIT_PER_REQUEST = "wait_per_request"
 
 class ArgumentManager(object):
     """This class is responsible for managing command line arguments."""
@@ -21,7 +22,38 @@ class ArgumentManager(object):
         parser.add_argument("-show_report", action="store_true", default=False, help="show the last report generated")
         parser.add_argument("-gk", action="store_true", default=False, help="generate a new passkey to protect PII data")
         parser.add_argument("-log_level", type=str, default="INFO", help="set the logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)")
-        return parser.parse_args()
+        parser.add_argument(
+            "-wait_per_request",
+            nargs="*",
+            default=None,
+            metavar="SECONDS",
+            help="min and max seconds to wait between requests (default: 1.3 7.3)",
+        )
+        args = parser.parse_args()
+        args.wait_per_request = self._parse_wait_per_request(args.wait_per_request)
+        return args
+
+    @staticmethod
+    def _parse_wait_per_request(value):
+        """Return a valid wait range, accepting two values or a bracketed pair."""
+        default = (1.3, 7.3)
+        if value is None:
+            return default
+
+        try:
+            if len(value) == 1:
+                candidate = value[0].strip().strip("[]")
+                parts = candidate.split(",")
+            else:
+                parts = value
+            if len(parts) != 2:
+                return default
+            minimum, maximum = (float(part) for part in parts)
+            if minimum < 0 or maximum < minimum:
+                return default
+            return (minimum, maximum)
+        except (TypeError, ValueError):
+            return default
 
     def get(self, argument: ArgumentOptions):
         """Retrieves the value of a specific argument."""

@@ -61,14 +61,15 @@ cd instpector
 python3 instpector.py
 ```
 ### Options
-You also are able to execute the script with some of the following options.
+All of the following command-line options are optional.
 
-| Command     | Type  | Mandatory | Description                                                                 |
-|-------------|-------|-----------|-----------------------------------------------------------------------------|
-|`-gk`        |Boolean| `False`   |Generate a new passkey to protect PII data                                   |
-|`-show_report`|Boolean| `False`  |Show the last report generated                                               |
-|`-log_level` |String | `False`   |Set the logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). Case-insensitive; defaults to `INFO` if omitted or invalid |
-|`-h`         | -     | `False`   |Show the help message                                                        |
+| Command             | Default    | Description                                      |
+|---------------------|------------|--------------------------------------------------|
+| `-gk`               | -    | Generate a new passkey to protect PII data       |
+| `-show_report`      | -    | Show the last report generated                  |
+| `-wait_per_request` | `(1.3, 7.3)` | Minimum and maximum seconds to wait between requests |
+| `-log_level`        | INFO         |Set the logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). Case-insensitive; defaults to `INFO` if omitted or invalid |
+| `-h`                | -          | Show the help message                            |
 
 ### Running considerations
 - If your account has two-factor auth protection enabled, you'll be asked to input the code.
@@ -87,7 +88,14 @@ python3 instpector.py -show_report
 # Run with debug logging
 python3 instpector.py -log_level debug
 
+# Set the random wait between requests to a range of 2 to 10 seconds
+python3 instpector.py -wait_per_request 2 10
+
+# Decimal values and bracketed comma-separated ranges are also supported
+python3 instpector.py -wait_per_request [2.3,10.5]
 ```
+
+If `-wait_per_request` is omitted or its range is invalid, the default range of 1.3 to 7.3 seconds is used.
 
 ## Disclaimer
 It is important to note that this type of usage carries a risk of your IP or account being blocked for making too many requests in a short period of time. To avoid this type of inconvenience and to protect your account, a limit of **one query per 2 hours** has been set. Therefore, if you use the tool correctly, the probability is very low (if not zero) and you will not have any problems.
