@@ -15,6 +15,20 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+VALID_LOG_LEVELS = {
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+    "CRITICAL": logging.CRITICAL,
+}
+
+def configure_logger(log_level: Optional[str] = None) -> None:
+    """Configure the root logger level from a string, defaulting to INFO if invalid."""
+    normalized = log_level.strip().upper() if isinstance(log_level, str) else ""
+    level = VALID_LOG_LEVELS.get(normalized, logging.INFO)
+    logging.getLogger().setLevel(level)
+
 from curl_cffi import requests
 from curl_cffi.requests.exceptions import RequestException
 from modules.argument_manager import ArgumentManager
