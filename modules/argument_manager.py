@@ -4,7 +4,7 @@ from enum import Enum
 
 class ArgumentOptions(Enum):
     """Enum class for command line argument options. Defines the available argument options."""
-    SHOW_REPORT = "sr"
+    SHOW_REPORT = "show_report"
     GENERATE_KEY = "gk"
 
 class ArgumentManager(object):
@@ -17,7 +17,7 @@ class ArgumentManager(object):
     def _parse(self):
         """Get the command line arguments passed by the user at runtime."""
         parser = argparse.ArgumentParser()
-        parser.add_argument("-sr", metavar="USERNAME", type=str, help="show the last report generated for a given user")
+        parser.add_argument("-show_report", action="store_true", default=False, help="show the last report generated")
         parser.add_argument("-gk", action="store_true", default=False, help="generate a new passkey to protect PII data")
         return parser.parse_args()
 

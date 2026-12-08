@@ -8,7 +8,7 @@ def main():
     args = ArgumentManager()
 
     check_updates()
-    handle_show_report(user=args.get(ArgumentOptions.SHOW_REPORT))
+    handle_show_report(show_report=args.get(ArgumentOptions.SHOW_REPORT))
     handle_security_key(generate_key_arg=args.get(ArgumentOptions.GENERATE_KEY))
 
     instpector = Instpector(arguments=args)

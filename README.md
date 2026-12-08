@@ -64,9 +64,9 @@ You also are able to execute the script with some of the following options.
 
 | Command     | Type  | Mandatory | Description                                                                 |
 |-------------|-------|-----------|-----------------------------------------------------------------------------|
-|`-gk`        |Boolean| -         |Generate a new passkey to protect PII data                                   |
-|`-sr`        |String | -         |Show the last report generated for a given user                              |
-|`-h`         | -     | -         |Show the help message                                                        |
+|`-gk`        |Boolean| `False`   |Generate a new passkey to protect PII data                                   |
+|`-show_report`|Boolean| `False`  |Show the last report generated                                               |
+|`-h`         | -     | `False`   |Show the help message                                                        |
 
 ### Running considerations
 - If your account has two-factor auth protection enabled, you'll be asked to input the code.
@@ -79,8 +79,8 @@ python3 instpector.py
 # Run the script, generating a new password key beforehand (only needed once)
 python3 instpector.py -gk
 
-# Show the last report for 'your_username'
-python3 instpector.py -sr "your_username"
+# Show the last report
+python3 instpector.py -show_report
 
 ```
 

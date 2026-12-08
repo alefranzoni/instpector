@@ -1,7 +1,9 @@
 import logging
 import json
+import random
 import re
 import sys
+import time
 from datetime import datetime
 from getpass import getpass
 from typing import Optional
@@ -16,18 +18,19 @@ import requests
 from requests.exceptions import RequestException
 from modules.argument_manager import ArgumentManager
 from modules.errors import AuthenticationFailException
-from modules.file_utils import get_data_from_local, save_metrics
+from modules.file_utils import (
+    clear_group_cache,
+    get_data_from_local,
+    load_group_cache,
+    save_group_cache,
+    save_metrics,
+)
 from modules.session_utils import load_cookies, save_cookies
 
 BASE_URL = "https://www.instagram.com"
-FOLLOWERS_URL = BASE_URL + "/{}/followers/"
-FOLLOWING_URL = BASE_URL + "/{}/following/"
 LOGIN_URL = BASE_URL + "/accounts/login/ajax/"
 SECURITY_LOGIN_URL = LOGIN_URL + "two_factor/"
-USER_QUERY = BASE_URL + "/web/search/topsearch/?query={}"
-GRAPHQL_QUERY = BASE_URL + "/graphql/query/?query_hash={}&variables={}"
-FOLLOWERS_QUERY_HASH = "c76146de99bb02f6415203be841dd25a"
-FOLLOWINGS_QUERY_HASH = "d04b0a864b4b54837c0d870b0e77e076"
+FRIENDSHIPS_API_URL = BASE_URL + "/api/v1/friendships/{}/{}/"
 TIME_LIMIT_MESSAGE = "🚫 Execution interrupted. For safety reasons, you must wait 60 minutes before retrieving the data again"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 DEFAULT_HEADERS = {
@@ -64,13 +67,68 @@ class Instpector():
             if self._login_required():
                 print("🔐 Account credentials is required")
                 self._login()
-
+            self.initialize_session_cookies()
             if not self._user:
                 self._get_user()
             if not self._user_id:
                 self._get_user_id()
         except AuthenticationFailException as e:
             self._show_error_and_exit(str(e))
+
+    def initialize_session_cookies(self):
+        cookies = self.session.cookies.get_dict()
+        csrf = cookies.get("csrftoken") or cookies.get("csrf_token")
+        sessionid = cookies.get("sessionid")
+        ds_user_id = cookies.get("ds_user_id")
+        rur = cookies.get("rur") or ""
+        mid = cookies.get("mid") or ""
+        ig_did = cookies.get("ig_did") or ""
+        ig_nrcb = cookies.get("ig_nrcb") or "1"
+
+        if not csrf or not sessionid or not ds_user_id:
+            logger.debug("Failed to obtain essential auth cookies (csrftoken, sessionid, or ds_user_id).")
+            raise AuthenticationFailException("Essential auth cookies missing; cannot set up session.")
+
+        self._user_id = ds_user_id
+
+        # Inject the critical cookies directly into the requests session
+        domain = ".instagram.com"
+        self.session.cookies.set("csrftoken", csrf, domain=domain)
+        self.session.cookies.set("sessionid", sessionid, domain=domain)
+        self.session.cookies.set("ds_user_id", ds_user_id, domain=domain)
+        if rur:
+            self.session.cookies.set("rur", rur, domain=domain)
+        if mid:
+            self.session.cookies.set("mid", mid, domain=domain)
+        if ig_did:
+            self.session.cookies.set("ig_did", ig_did, domain=domain)
+
+        # Update the session headers with the CSRF token and IG App ID (indispensable for API calls)
+        self.session.headers.update({
+            "X-CSRFToken": csrf,
+            "X-IG-App-ID": "936619743392459",
+            "X-ASBD-ID": "359341",
+        })
+
+        # Build the auth headers dictionary for potential use in specific requests
+        headers = {
+            "X-CSRFToken": csrf,
+            "X-IG-App-ID": "936619743392459",
+            "Referer": "https://www.instagram.com/",
+            "User-Agent": UA,
+            "X-Requested-With": "XMLHttpRequest",
+        }
+
+        self._auth_headers = headers
+        self._auth_cookies = {
+            "csrftoken": csrf,
+            "sessionid": sessionid,
+            "ds_user_id": ds_user_id,
+            "rur": rur,
+            "mid": mid,
+            "ig_did": ig_did,
+            "ig_nrcb": ig_nrcb
+        }
 
     def _login_required(self):
         print("🔐 Checking login status...")
@@ -211,21 +269,64 @@ class Instpector():
         raise AuthenticationFailException("Could not retrieve your username from session")
 
     def _get_user_id(self):
-        response = self.session.get(USER_QUERY.format(self._user), timeout=10)
-        try:
-            data = response.json()
-            self._user_id = data['users'][0]['user']['pk']
-        except (json.decoder.JSONDecodeError, AttributeError):
-            raise AuthenticationFailException("Unexpected user_id response")
+        """Retrieves the user_id directly from the loaded cookies/session."""
+        if not self._user_id:
+            from_cookie = self.session.cookies.get("ds_user_id")
+            if from_cookie:
+                self._user_id = from_cookie
+                return self._user_id
+            
+            from_html = self._get_user_id_from_html()
+            if from_html:
+                self._user_id = from_html
+                return self._user_id
+            
+            raise AuthenticationFailException("Could not retrieve user_id from cookies or HTML")
+
+    def _get_user_id_from_html(self):
+        """Retrieves the user_id by parsing the HTML content of the user's profile page."""
+        url = f"https://www.instagram.com/{self._user}/"
+        response = self.session.get(url, timeout=10)
+        
+        if response.status_code != 200:
+            raise AuthenticationFailException(f"Could not access the profile of {self._user}")
+            
+        html_content = response.text
+        
+        # Search for the pattern '"appScopedIdentity":"<digits>"' in the HTML content
+        match = re.search(r'"appScopedIdentity":"([0-9]+)"', html_content)
+        
+        if match:
+            self._user_id = match.group(1)
+            print(f"👤 User ID for {self._user} is {self._user_id}")
+            return self._user_id
+            
+        raise AuthenticationFailException("Unexpected user_id response: User ID not found in HTML")
 
     def get_groups(self):
         self._check_time_restriction()
         print("⏳ Getting followers/followings, this may take a while...")
-        followers = self._get_group("followers")
-        followings = self._get_group("followings")
+        cache = load_group_cache(self._user)
 
-        self._followers = followers
+        if cache["followings"]["status"] == "done":
+            followings = cache["followings"]["list"]
+            print(f"📦 Followings loaded from cache ({len(followings)})")
+        else:
+            followings = self._get_group("followings")
+            cache["followings"] = {"status": "done", "list": followings}
+            save_group_cache(self._user, cache)
+
+        if cache["followers"]["status"] == "done":
+            followers = cache["followers"]["list"]
+            print(f"📦 Followers loaded from cache ({len(followers)})")
+        else:
+            followers = self._get_group("followers")
+            cache["followers"] = {"status": "done", "list": followers}
+            cache["status"] = "done"
+            save_group_cache(self._user, cache)
+
         self._followings = followings
+        self._followers = followers
 
     def _check_time_restriction(self):
         metrics = get_data_from_local(self._user)
@@ -242,38 +343,90 @@ class Instpector():
 
     def _get_group(self, group_name):
         """Retrieves the list of the group given."""
-        is_followers = group_name == "followers"
-        group_query_hash = FOLLOWERS_QUERY_HASH if is_followers else FOLLOWINGS_QUERY_HASH
-        edge_type = 'edge_followed_by' if is_followers else 'edge_follow'
+        endpoint = "followers" if group_name == "followers" else "following"
+        url = FRIENDSHIPS_API_URL.format(self._user_id, endpoint)
         data = []
-        after = None
-        has_next = True
+        max_id = None
+        max_retries = 3
+        requests_since_long_sleep = 0
+        checks_before_long_sleep = 15
+        rate_limit_cooldown_seconds = 30
 
-        while has_next:
-            variables = {
-                "id": self._user_id,
-                "include_reel": False,
-                "fetch_mutual": False,
-                "first": 50,
-                "after": after
-            }
+        while True:
+            params = {"count": "50"}
+            if max_id:
+                params["max_id"] = max_id
+
+            response = None
+            for attempt in range(max_retries + 1):
+                try:
+                    response = self.session.get(
+                        url,
+                        params=params,
+                        headers={
+                            "Accept": "application/json, */*",
+                            "Sec-Fetch-Dest": "empty",
+                            "Sec-Fetch-Mode": "cors",
+                            "Sec-Fetch-Site": "same-origin",
+                        },
+                        timeout=10,
+                    )
+                except RequestException as e:
+                    if attempt < max_retries:
+                        wait_seconds = 5 * (attempt + 1)
+                        print(f"⏳ Network error ({e}). Waiting {wait_seconds}s before retrying...")
+                        time.sleep(wait_seconds)
+                        continue
+                    self._show_error_and_exit(str(e))
+
+                if response.status_code == 429 and attempt < max_retries:
+                    wait_seconds = int(response.headers.get("Retry-After", rate_limit_cooldown_seconds * (attempt + 1)))
+                    print(f"⏳ Rate limit (429). Waiting {wait_seconds}s before retrying...")
+                    time.sleep(wait_seconds)
+                    continue
+                break
+
+            if not response.ok:
+                self._show_error_and_exit(f"HTTP {response.status_code}: {response.text}")
 
             try:
-                response = self.session.get(GRAPHQL_QUERY.format(group_query_hash,json.dumps(variables)), timeout=10)
-            except RequestException as e:
-                self._show_error_and_exit(str(e))
+                response_json = response.json()
+            except ValueError as e:
+                logger.debug(
+                    "Invalid JSON response (status=%s, url=%s, redirects=%s, content-type=%s): %r",
+                    response.status_code,
+                    response.url,
+                    len(response.history),
+                    response.headers.get("Content-Type"),
+                    response.text[:300],
+                )
+                self._show_error_and_exit(f"Invalid JSON response: {e}")
 
-            response_json = response.json()
-            has_next = response_json['data']['user'][edge_type]['page_info']['has_next_page']
-            after = response_json['data']['user'][edge_type]['page_info']['end_cursor']
-            edges = response_json['data']['user'][edge_type]['edges']
+            if "users" not in response_json:
+                self._show_error_and_exit(f"Unexpected response: {response_json}")
 
-            for edge in edges:
-                node = edge['node']
+            users = response_json["users"]
+            for user in users:
                 data.append({
-                    "username": node['username'],
-                    "full_name": node['full_name']
+                    "username": user["username"],
+                    "full_name": user["full_name"],
                 })
+
+            next_max_id = response_json.get("next_max_id")
+            has_more = bool(next_max_id) and response_json.get("has_more") is not False
+            if not has_more or len(users) == 0 or next_max_id == max_id:
+                break
+
+            max_id = next_max_id
+
+            # Pacing: random jitter (~1.3s - 2.3s) + longer safety sleep every 15 requests
+            time.sleep(random.uniform(1.3, 2.3))
+            requests_since_long_sleep += 1
+            if requests_since_long_sleep >= checks_before_long_sleep:
+                requests_since_long_sleep = 0
+                long_sleep = max(5.0, 10.0 + random.uniform(-5.0, 5.0))
+                print(f"😴 Safety pause ({long_sleep:.1f}s) to avoid rate limits...")
+                time.sleep(long_sleep)
 
         print(f"👥 {group_name.capitalize()} fetched successfully ({len(data)})")
         return data
@@ -305,6 +458,7 @@ class Instpector():
         }
         data_to_save.append({"metrics": metrics, "last_update": datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")})
         save_metrics(self._user, data_to_save)
+        clear_group_cache(self._user)
 
     def _show_error_and_exit(self, message):
         print(f"😵 Oops! An error has occurred and the execution has been cancelled\n{message}")
