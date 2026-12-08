@@ -31,7 +31,7 @@ def configure_logger(log_level: Optional[str] = None) -> None:
 
 from curl_cffi import requests
 from curl_cffi.requests.exceptions import RequestException
-from modules.argument_manager import ArgumentManager
+from modules.argument_manager import ArgumentManager, ArgumentOptions
 from modules.errors import AuthenticationFailException
 from modules.file_utils import (
     clear_group_cache,
@@ -470,8 +470,9 @@ class Instpector():
 
             max_id = next_max_id
 
-            # Pacing: random jitter (~1.3s - 7.3s) + longer safety sleep every 10 requests
-            time.sleep(random.uniform(1.3, 7.3))
+            # Pacing: configurable random jitter + longer safety sleep every 10 requests
+            wait_range = self.args.get(ArgumentOptions.WAIT_PER_REQUEST) if self.args else (1.3, 7.3)
+            time.sleep(random.uniform(*wait_range))
             requests_since_long_sleep += 1
             if requests_since_long_sleep >= checks_before_long_sleep:
                 requests_since_long_sleep = 0
