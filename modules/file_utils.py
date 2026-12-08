@@ -74,13 +74,14 @@ def _empty_group_cache():
     return {
         "status": "fetching",
         "last_update": datetime.now().isoformat(),
-        "followings": {"status": "pending", "list": []},
-        "followers": {"status": "pending", "list": []},
+        "blocked_until": None,
+        "followings": {"status": "pending", "next_max_id": None, "list": []},
+        "followers": {"status": "pending", "next_max_id": None, "list": []},
     }
 
 
 def load_group_cache(user):
-    """Loads the temporary group cache if it exists and is less than 24h old."""
+    """Loads the temporary group cache if it exists and is less than 48h old."""
     path = CACHE_PATH.format(user)
     if not os.path.exists(path):
         return _empty_group_cache()
@@ -89,7 +90,7 @@ def load_group_cache(user):
         with open(path, 'r', encoding='utf-8') as f:
             cache = json.load(f)
         last_update = datetime.fromisoformat(cache["last_update"])
-        if datetime.now() - last_update <= timedelta(hours=24):
+        if datetime.now() - last_update <= timedelta(hours=48):
             return cache
     except (OSError, ValueError, KeyError, TypeError):
         pass

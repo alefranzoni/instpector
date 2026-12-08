@@ -4,7 +4,7 @@ import random
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from getpass import getpass
 from typing import Optional
 
@@ -31,7 +31,7 @@ BASE_URL = "https://www.instagram.com"
 LOGIN_URL = BASE_URL + "/accounts/login/ajax/"
 SECURITY_LOGIN_URL = LOGIN_URL + "two_factor/"
 FRIENDSHIPS_API_URL = BASE_URL + "/api/v1/friendships/{}/{}/"
-TIME_LIMIT_MESSAGE = "🚫 Execution interrupted. For safety reasons, you must wait 60 minutes before retrieving the data again"
+TIME_LIMIT_MESSAGE = "🚫 Execution interrupted. For safety reasons, you must wait 120 minutes before retrieving the data again"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 DEFAULT_HEADERS = {
     "User-Agent": UA,
@@ -305,23 +305,35 @@ class Instpector():
 
     def get_groups(self):
         self._check_time_restriction()
-        print("⏳ Getting followers/followings, this may take a while...")
         cache = load_group_cache(self._user)
+
+        blocked_until_raw = cache.get("blocked_until")
+        if blocked_until_raw:
+            try:
+                blocked_until = datetime.fromisoformat(blocked_until_raw)
+                remaining_seconds = (blocked_until - datetime.now()).total_seconds()
+                if remaining_seconds > 0:
+                    remaining_mins = int(remaining_seconds // 60) + 1
+                    print(f"🚫 Rate limit cooldown active. Please wait ~{remaining_mins} minute(s) before retrying.")
+                    self.close()
+                    sys.exit()
+                cache["blocked_until"] = None
+            except ValueError:
+                cache["blocked_until"] = None
+
+        print("⏳ Getting followers/followings, this may take a while...")
 
         if cache["followings"]["status"] == "done":
             followings = cache["followings"]["list"]
             print(f"📦 Followings loaded from cache ({len(followings)})")
         else:
-            followings = self._get_group("followings")
-            cache["followings"] = {"status": "done", "list": followings}
-            save_group_cache(self._user, cache)
+            followings = self._get_group("followings", cache=cache, cache_key="followings")
 
         if cache["followers"]["status"] == "done":
             followers = cache["followers"]["list"]
             print(f"📦 Followers loaded from cache ({len(followers)})")
         else:
-            followers = self._get_group("followers")
-            cache["followers"] = {"status": "done", "list": followers}
+            followers = self._get_group("followers", cache=cache, cache_key="followers")
             cache["status"] = "done"
             save_group_cache(self._user, cache)
 
@@ -336,20 +348,25 @@ class Instpector():
             last_update = datetime.strptime(last_update, date_format)
             diff = (datetime.now() - last_update).total_seconds() / 60
 
-            if not diff >= 60:
+            if not diff >= 120:
                 print(TIME_LIMIT_MESSAGE)
                 print(f"🕒 Last update was on {last_update.strftime('%Y-%m-%d %H:%M')}")
                 sys.exit()
 
-    def _get_group(self, group_name):
-        """Retrieves the list of the group given."""
+    def _get_group(self, group_name, cache=None, cache_key=None):
+        """Retrieves the list of the group given, resuming from partial cache if available."""
         endpoint = "followers" if group_name == "followers" else "following"
         url = FRIENDSHIPS_API_URL.format(self._user_id, endpoint)
-        data = []
-        max_id = None
+        cache_entry = cache.get(cache_key, {}) if (cache is not None and cache_key) else {}
+        data = list(cache_entry.get("list", []))
+        seen_usernames = {u["username"] for u in data}
+        max_id = cache_entry.get("next_max_id")
+        if data:
+            print(f"📦 Resuming {group_name} from partial cache ({len(data)} users)")
+
         max_retries = 3
         requests_since_long_sleep = 0
-        checks_before_long_sleep = 15
+        checks_before_long_sleep = 10
         rate_limit_cooldown_seconds = 30
 
         while True:
@@ -387,6 +404,9 @@ class Instpector():
                 break
 
             if not response.ok:
+                if response.status_code == 429 and cache is not None:
+                    cache["blocked_until"] = (datetime.now() + timedelta(minutes=30)).isoformat()
+                    save_group_cache(self._user, cache)
                 self._show_error_and_exit(f"HTTP {response.status_code}: {response.text}")
 
             try:
@@ -407,20 +427,32 @@ class Instpector():
 
             users = response_json["users"]
             for user in users:
-                data.append({
-                    "username": user["username"],
-                    "full_name": user["full_name"],
-                })
+                if user["username"] not in seen_usernames:
+                    seen_usernames.add(user["username"])
+                    data.append({
+                        "username": user["username"],
+                        "full_name": user["full_name"],
+                    })
 
             next_max_id = response_json.get("next_max_id")
             has_more = bool(next_max_id) and response_json.get("has_more") is not False
-            if not has_more or len(users) == 0 or next_max_id == max_id:
+            is_finished = not has_more or len(users) == 0 or next_max_id == max_id
+
+            if cache is not None and cache_key:
+                cache[cache_key] = {
+                    "status": "done" if is_finished else "partial",
+                    "next_max_id": None if is_finished else next_max_id,
+                    "list": data,
+                }
+                save_group_cache(self._user, cache)
+
+            if is_finished:
                 break
 
             max_id = next_max_id
 
-            # Pacing: random jitter (~1.3s - 2.3s) + longer safety sleep every 15 requests
-            time.sleep(random.uniform(1.3, 2.3))
+            # Pacing: random jitter (~1.3s - 7.3s) + longer safety sleep every 10 requests
+            time.sleep(random.uniform(1.3, 7.3))
             requests_since_long_sleep += 1
             if requests_since_long_sleep >= checks_before_long_sleep:
                 requests_since_long_sleep = 0
