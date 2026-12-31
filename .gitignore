@@ -6,6 +6,7 @@ __pycache__/
 # Inscraper reports
 reports/
 data/
+settings.json
 
 # C extensions
 *.so

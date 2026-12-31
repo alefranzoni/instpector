@@ -2,6 +2,7 @@ from modules.argument_manager import ArgumentManager, ArgumentOptions
 from modules.file_utils import handle_show_report
 from modules.core import Instpector, configure_logger
 from modules.session_utils import handle_security_key
+from modules.settings_manager import handle_config
 from modules.version_manager import check_updates
 
 def main():
@@ -10,6 +11,7 @@ def main():
 
     check_updates()
     handle_show_report(show_report=args.get(ArgumentOptions.SHOW_REPORT))
+    handle_config(show_config=args.get(ArgumentOptions.CONFIG))
     handle_security_key(generate_key_arg=args.get(ArgumentOptions.GENERATE_KEY))
 
     instpector = Instpector(arguments=args)
