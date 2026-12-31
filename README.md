@@ -67,7 +67,8 @@ All of the following command-line options are optional.
 |---------------------|------------|--------------------------------------------------|
 | `-gk`               | -    | Generate a new passkey to protect PII data       |
 | `-show_report`      | -    | Show the last report generated                  |
-| `-wait_per_request` | `(1.3, 7.3)` | Minimum and maximum seconds to wait between requests |
+| `-config`, `--config` | -  | Open the interactive settings menu (`settings.json`) and exit |
+| `-wait_per_request` | `(1.3, 7.3)` | Minimum and maximum seconds to wait between requests (uses `settings.json` if configured, or `1.3` to `7.3` by default) |
 | `-log_level`        | INFO         |Set the logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). Case-insensitive; defaults to `INFO` if omitted or invalid |
 | `-h`                | -          | Show the help message                            |
 
@@ -85,6 +86,9 @@ python3 instpector.py -gk
 # Show the last report
 python3 instpector.py -show_report
 
+# Open the interactive configuration menu (saves to settings.json and exits)
+python3 instpector.py --config
+
 # Run with debug logging
 python3 instpector.py -log_level debug
 
@@ -95,7 +99,12 @@ python3 instpector.py -wait_per_request 2 10
 python3 instpector.py -wait_per_request [2.3,10.5]
 ```
 
-If `-wait_per_request` is omitted or its range is invalid, the default range of 1.3 to 7.3 seconds is used.
+`wait_per_request` is resolved in the following priority order:
+1. `-wait_per_request` CLI flag (if provided and valid).
+2. `settings.json` in the project root (if it exists and has valid values).
+3. Built-in default range of `1.3` to `7.3` seconds.
+
+You can manage `settings.json` using `python3 instpector.py --config` (or `-config`). The file is local to each user and ignored by git.
 
 ## Disclaimer
 It is important to note that this type of usage carries a risk of your IP or account being blocked for making too many requests in a short period of time. To avoid this type of inconvenience and to protect your account, a limit of **one query per 2 hours** has been set. Therefore, if you use the tool correctly, the probability is very low (if not zero) and you will not have any problems.
